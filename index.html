@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Для тебя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2a0a23}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Сердце и слова «люблю тебя» на разных языках"></canvas>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+const words = ["Люблю тебя","I love you","Je t’aime","Te amo","Ti amo","Ich liebe dich",
+"Eu te amo","Seni sevaman","Seni seviyorum","Мен сені сүйемін","Я тебе кохаю","Я цябе кахаю",
+"Kocham cię","Σ’ αγαπώ","愛してる","我爱你","사랑해","أحبك","אני אוהב אותך","मैं तुमसे प्यार करता हूँ",
+"ฉันรักคุณ","Anh yêu em","Aku cinta kamu","Mahal kita","Nakupenda","Jag älskar dig","Ik hou van je",
+"Te iubesc","Volim te","Szeretlek"];
+const colors = ["#fff1f6","#ffc2d9","#ff8fb8","#ffd9a8"];
+
+const c = document.getElementById("c"), x = c.getContext("2d");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W, H, S, dots = [], sparks = [], floats = [], start = performance.now(), next = 0, wi = 0;
+
+const heart = t => [16*Math.sin(t)**3,
+  -(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))];
+
+function resize(){
+  const d = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight; c.width = W*d; c.height = H*d; x.setTransform(d,0,0,d,0,0);
+  S = Math.min(W, H) / 46;
+  dots = Array.from({length:700}, (_, i) => {
+    const [hx,hy] = heart(Math.random()*Math.PI*2);
+    const k = i < 300 ? 1 : Math.sqrt(Math.random());
+    return {tx:hx*k*S, ty:hy*k*S, sx:(Math.random()-.5)*W, sy:(Math.random()-.5)*H,
+      delay:Math.random()*1.2, r:Math.random()*1.8+.8, col:colors[1+(i%2)]};
+  });
+}
+addEventListener("resize", resize); resize();
+
+function burst(px,py){
+  for(let i=0;i<30;i++){
+    const a = Math.random()*Math.PI*2, v = Math.random()*3+1;
+    sparks.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1});
+  }
+}
+function addWord(px,py){
+  const text = words[wi++ % words.length];
+  const size = 15 + Math.random()*9;
+  x.font = `600 ${size}px Georgia, serif`;
+  const half = x.measureText(text).width/2 + 8;
+  // слова появляются над и под сердцем
+  const top = Math.random() < .5;
+  px ??= Math.random()*W;
+  py ??= top ? H*(.08+Math.random()*.2) : H*(.74+Math.random()*.2);
+  floats.push({text,size,x:Math.max(half,Math.min(W-half,px)),y:py,age:0,col:colors[wi%4]});
+}
+c.addEventListener("pointerdown", e => {
+  burst(e.clientX,e.clientY); addWord(e.clientX,e.clientY-20);
+  tg?.HapticFeedback?.impactOccurred("light");
+});
+
+let last = start;
+function frame(now){
+  const dt = Math.min((now-last)/1000,.05), t = (now-start)/1000; last = now;
+  x.clearRect(0,0,W,H);
+  const beat = still || t < 3 ? 1 : 1 + .06*Math.pow(Math.max(0,Math.sin(t*4)),6);
+  for(const p of dots){
+    const k = still ? 1 : Math.max(0,Math.min(1,(t-p.delay)/1.8)), e = 1-(1-k)**3;
+    x.globalAlpha = .25+.75*e; x.fillStyle = p.col;
+    x.beginPath();
+    x.arc(W/2+p.sx*(1-e)+p.tx*e*beat, H/2+p.sy*(1-e)+p.ty*e*beat, p.r, 0, 7);
+    x.fill();
+  }
+  x.textAlign = "center"; x.textBaseline = "middle";
+  if(t > 2){
+    x.globalAlpha = Math.min(1,t-2); x.fillStyle = "#fff";
+    x.font = `italic 700 ${S*3.6}px Georgia, serif`;
+    x.fillText("Люблю тебя", W/2, H/2 - S);
+    if(now > next){ addWord(); next = now + 450; }
+  }
+  floats = floats.filter(f => (f.age += dt) < 4);
+  for(const f of floats){
+    x.globalAlpha = Math.sin(Math.PI*f.age/4); x.fillStyle = f.col;
+    x.font = `600 ${f.size}px Georgia, serif`;
+    x.fillText(f.text, f.x, f.y - (still ? 0 : f.age*12));
+  }
+  sparks = sparks.filter(s => (s.life -= dt) > 0);
+  for(const s of sparks){
+    s.x += s.vx; s.y += s.vy; s.vy += .04;
+    x.globalAlpha = s.life; x.fillStyle = "#ff8fb8";
+    x.beginPath(); x.arc(s.x,s.y,2.5,0,7); x.fill();
+  }
+  x.globalAlpha = 1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
